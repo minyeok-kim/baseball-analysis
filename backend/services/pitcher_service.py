@@ -13,7 +13,31 @@ def get_pitchers(
 
     # 3. 기본 조회 SQL
     query = """
+        WITH lines AS (
+            SELECT s.season, s.player_id, s.team_id, t.team_name,
+                   SUM(o.games) AS games, SUM(o.outs) AS outs,
+                   SUM(o.wins) AS wins, SUM(o.losses) AS losses,
+                   SUM(o.saves) AS saves, SUM(o.holds) AS holds,
+                   SUM(o.earned_runs) AS earned_runs,
+                   SUM(o.strikeouts) AS strikeouts, SUM(o.walks) AS walks,
+                   SUM(o.hits_allowed) AS hits_allowed,
+                   SUM(o.home_runs_allowed) AS home_runs_allowed,
+                   SUM(o.hit_by_pitch) AS hit_by_pitch,
+                   SUM(o.runs_allowed) AS runs_allowed,
+                   ROUND(27.0 * SUM(o.earned_runs) / NULLIF(SUM(o.outs), 0), 2) AS era
+            FROM official_pitcher_seasons o
+            JOIN player_seasons s USING (player_season_id)
+            JOIN teams t USING (team_id)
+            GROUP BY s.season, s.player_id, GROUPING SETS ((s.team_id, t.team_name), ())
+        ), summaries AS (
+            SELECT season, player_id,
+                   jsonb_agg((to_jsonb(l) - 'season' - 'player_id') ||
+                             jsonb_build_object('team_name', COALESCE(team_name, '시즌 합계'))
+                             ORDER BY team_id NULLS FIRST) AS season_stats
+            FROM lines l GROUP BY season, player_id
+        )
         SELECT
+            COALESCE(summary.season_stats, '[]'::jsonb) AS season_stats,
             ps.season,
             t.team_id,
             t.team_name,
@@ -38,6 +62,9 @@ def get_pitchers(
 
         JOIN pitcher_stats st
             ON ps.player_season_id = st.player_season_id
+
+        LEFT JOIN summaries summary
+            ON summary.season = ps.season AND summary.player_id = ps.player_id
 
         WHERE 1 = 1
     """

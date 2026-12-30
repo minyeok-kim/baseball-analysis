@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 
 import { getPitchers } from "../api/pitcher"
 import type { Pitcher } from "../types/pitcher"
 
+import PitcherDetail from "../components/pitcher/PitcherDetail"
 
 // 전달받을 데이터 타입
 type PitcherPageProps = {
@@ -29,6 +30,7 @@ function PitcherPage({
 
   // 선택한 보직
   const [selectedRole, setSelectedRole] = useState("전체")
+  const [selectedPitcher, setSelectedPitcher] = useState<string | null>(null)
 
   // 로딩 및 오류 상태
   const [loading, setLoading] = useState(true)
@@ -168,44 +170,44 @@ function PitcherPage({
 
           <tbody className="divide-y divide-slate-800 text-slate-300">
 
-            {filteredPitchers.map((pitcher) => (
+            {filteredPitchers.map((pitcher) => {
+              const pitcherKey = `${pitcher.season}-${pitcher.team_id}-${pitcher.player_id}`
+              const isSelected = selectedPitcher === pitcherKey
 
-              <tr
-                key={`${pitcher.team_id}-${pitcher.player_id}`}
-                className="transition-colors hover:bg-slate-800"
-              >
+              return (
+                <Fragment key={pitcherKey}>
+                  <tr className={isSelected ? "bg-blue-600/15" : "hover:bg-slate-800"}>
+                    <td className="px-4 py-4">{pitcher.team_name}</td>
+                    <td className="px-4 py-4">
+                      <button
+                        type="button"
+                        aria-expanded={isSelected}
+                        onClick={() => setSelectedPitcher(isSelected ? null : pitcherKey)}
+                        className="cursor-pointer font-semibold text-blue-400 hover:text-blue-300 hover:underline"
+                      >
+                        {pitcher.player_name}
+                        <span aria-hidden="true" className="ml-2 text-xs">
+                          {isSelected ? "▲" : "▼"}
+                        </span>
+                      </button>
+                    </td>
+                    <td className="px-4 py-4">{roleLabel(pitcher.role)}</td>
+                    <td className="px-4 py-4">{pitcher.games}</td>
+                    <td className="px-4 py-4">{pitcher.games_started}</td>
+                    <td className="px-4 py-4">{pitcher.games_relieved}</td>
+                    <td className="px-4 py-4">{pitcher.ip}</td>
+                  </tr>
 
-                <td className="px-4 py-4">
-                  {pitcher.team_name}
-                </td>
-
-                <td className="px-4 py-4 font-semibold text-white">
-                  {pitcher.player_name}
-                </td>
-
-                <td className="px-4 py-4">
-                  {roleLabel(pitcher.role)}
-                </td>
-
-                <td className="px-4 py-4">
-                  {pitcher.games}
-                </td>
-
-                <td className="px-4 py-4">
-                  {pitcher.games_started}
-                </td>
-
-                <td className="px-4 py-4">
-                  {pitcher.games_relieved}
-                </td>
-
-                <td className="px-4 py-4">
-                  {pitcher.ip}
-                </td>
-
-              </tr>
-
-            ))}
+                  {isSelected && (
+                    <tr>
+                      <td colSpan={7} className="p-0">
+                        <PitcherDetail pitcher={pitcher} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
 
           </tbody>
 

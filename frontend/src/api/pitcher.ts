@@ -1,4 +1,4 @@
-import type { Pitcher } from "../types/pitcher"
+import type { Pitcher, PitchType } from "../types/pitcher"
 
 
 // 백엔드 서버 주소
@@ -30,6 +30,31 @@ export async function getPitchers(
 
   if (!response.ok) {
     throw new Error("투수 정보를 불러오지 못했습니다.")
+  }
+
+  return response.json()
+}
+
+// 투수 개인별 구종 조회
+export async function getPitcherPitches(
+  playerId: number,
+  season: number,
+  teamId: string,
+  signal?: AbortSignal
+): Promise<PitchType[]> {
+
+  const params = new URLSearchParams()
+
+  params.set("season", String(season))
+  params.set("team_id", teamId)
+
+  const response = await fetch(
+    `${API_URL}/api/pitchers/${playerId}/pitches?${params.toString()}`,
+    { signal }
+  )
+
+  if (!response.ok) {
+    throw new Error("구종 정보를 불러오지 못했습니다.")
   }
 
   return response.json()

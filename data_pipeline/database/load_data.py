@@ -3,6 +3,7 @@ import pandas as pd
 import psycopg
 
 from db_connection import get_connection, BASE_DIR
+import official_stats
 
 
 # 2. 데이터 경로 설정
@@ -368,6 +369,12 @@ def main():
             insert_pitcher_roles(cur, roles, stats)
             insert_pitcher_stats(cur, stats)
             insert_pitcher_pitch_types(cur, pitches)
+
+            if (DATA_PATH / "kbo_official_seasons.csv").exists():
+                official_stats.save(cur, official_stats.prepare())
+            else:
+                cur.execute((BASE_DIR / "database/official_pitcher_seasons.sql").read_text(encoding="utf-8"))
+                print("공식 성적 파일이 없어 적재 생략. fetch_official.py를 실행하세요.")
 
             # 등록 결과 확인
             check_data(cur)

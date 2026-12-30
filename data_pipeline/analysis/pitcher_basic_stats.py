@@ -1,5 +1,6 @@
 from pathlib import Path
 import pandas as pd
+from fractions import Fraction
 
 
 # 2. 경로 설정
@@ -68,6 +69,68 @@ for year in range(2023, 2027):
     games = games.drop_duplicates(
         ["수비팀", "pitcher", "game_pk"],
         keep="first"
+    )
+        # 11-1. 공식 기록 불일치 보정 데이터 불러오기
+    fixes = pd.read_csv(
+        BASE_DIR / "data" / "validation"
+        / "pitcher_discrepancies_2023_2025.csv",
+        encoding="utf-8-sig"
+    )
+
+
+    # 11-2. 해당 시즌 보정 데이터 추출
+    fixes = fixes[
+        fixes["game_pk"].str.startswith(str(year))
+    ]
+
+    games = games.reset_index(drop=True)
+
+
+    # 11-3. 선수별 보정 진행
+    for _, row in fixes.iterrows():
+
+        mask = (
+            (games["game_pk"] == row["game_pk"]) &
+            (games["수비팀"] == row["팀명"]) &
+            (games["pitcher"] == row["player_id"])
+        )
+
+
+        # 11-4. 강우콜드 무투구 등판 보정
+        if row["등판보정량"] == 1:
+
+            # 기존 기록이 없는 경우에만 추가
+            if not mask.any():
+
+                games.loc[len(games), keys + ["투수아웃"]] = [
+                    row["팀명"],
+                    row["player_id"],
+                    row["선수명"],
+                    row["game_pk"],
+                    0
+                ]
+
+
+        # 11-5. 타석 도중 투수 교체 아웃카운트 보정
+        else:
+
+            if mask.sum() != 1:
+                raise ValueError("아웃 보정 대상 확인 필요")
+
+            games.loc[mask, "투수아웃"] += row["아웃보정량"]
+
+
+    # 11-6. 자료형 정리
+    games["투수아웃"] = games["투수아웃"].astype(int)
+    games["pitcher"] = games["pitcher"].astype(int)
+
+
+    # 11-7. 보정 대상 출력
+    print("등판 보정 대상 :", fixes["등판보정량"].sum())
+
+    print(
+        "아웃카운트 보정 대상 :",
+        (fixes["아웃보정량"] != 0).sum()
     )
 
 
@@ -154,6 +217,50 @@ for year in range(2023, 2027):
 
 # 23. 전체 시즌 데이터 통합
 total_stats = pd.concat(all_stats, ignore_index=True)
+# 23-1. KBO 공식 시즌 기록 불러오기
+official = pd.read_csv(
+    output_path / "kbo_official_seasons.csv",
+    encoding="utf-8-sig"
+)
+
+
+# 23-2. 공식 투구 이닝을 아웃카운트로 변환
+official["outs"] = official["ip"].map(
+    lambda ip: int(sum(map(Fraction, ip.split())) * 3)
+)
+
+
+# 23-3. 자체 집계 기록 통합 (이적 선수 포함)
+actual = total_stats.groupby(
+    ["시즌", "선수ID"]
+)[["G", "OUT"]].sum()
+
+
+# 23-4. 공식 기록 비교 준비
+expected = official.set_index(
+    ["season", "player_id"]
+)[["games", "outs"]]
+
+expected.index.names = actual.index.names
+expected.columns = actual.columns
+
+
+# 23-5. 공식 기록 일치 여부 검증
+pd.testing.assert_frame_equal(
+    actual.sort_index(),
+    expected.sort_index(),
+    check_dtype=False
+)
+
+
+# 23-6. 검증 결과 출력
+print("\n========== KBO 공식 기록 검증 ==========")
+
+print(f"전체 검증 대상 : {len(actual)}건")
+print("등판 경기 수 : 일치")
+print("투구 이닝 : 일치")
+print("불일치 기록 : 0건")
+print("일치율 : 100%")
 
 
 # 24. 통합 데이터 저장

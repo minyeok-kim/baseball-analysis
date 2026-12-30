@@ -3,7 +3,27 @@ from pydantic import BaseModel
 
 
 # 2. 투수 정보 응답 데이터 구조
+class SeasonLine(BaseModel):
+    team_id: str | None
+    team_name: str
+    games: int
+    outs: int
+    wins: int
+    losses: int
+    saves: int
+    holds: int
+    strikeouts: int | None
+    walks: int | None
+    hits_allowed: int | None
+    home_runs_allowed: int | None
+    hit_by_pitch: int | None
+    runs_allowed: int | None
+    earned_runs: int
+    era: float | None
+
+
 class PitcherResponse(BaseModel):
+    season_stats: list[SeasonLine]
 
     season: int
     team_id: str
