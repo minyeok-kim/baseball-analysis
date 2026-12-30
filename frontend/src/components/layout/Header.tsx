@@ -5,9 +5,11 @@ import {
   Shield,
 } from "lucide-react"
 
+import type { Team } from "../../types/team"
 
 // Header에서 전달받을 데이터의 타입 정의
 type HeaderProps = {
+  teams: Team[]
   activeMenu: string
   selectedYear: string
   setSelectedYear: (year: string) => void
@@ -20,23 +22,8 @@ type HeaderProps = {
 const years = ["2026", "2025", "2024", "2023"]
 
 
-// 구단 목록
-const teams = [
-  "전체 구단",
-  "두산",
-  "KIA",
-  "삼성",
-  "LG",
-  "KT",
-  "SSG",
-  "롯데",
-  "한화",
-  "NC",
-  "키움",
-]
-
-
 function Header({
+  teams,
   activeMenu,
   selectedYear,
   setSelectedYear,
@@ -93,9 +80,10 @@ function Header({
             className="cursor-pointer bg-slate-800 text-sm text-white focus:outline-none"
           >
 
+            <option value="">전체 구단</option>
             {teams.map((team) => (
-              <option key={team} value={team}>
-                {team}
+              <option key={team.team_id} value={team.team_id}>
+                {team.team_name}
               </option>
             ))}
 

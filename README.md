@@ -4,9 +4,15 @@ KBO 10개 구단의 경기 기록을 정리하고 선수별 투구와 타격을 
 
 ## 현재 진행 상황
 
-**투수 기본 성적** — 2023~2026년 10개 구단 투수의 등판 경기 수(G)와 투구 이닝(IP)을 집계했다. 2026년에는 투수 296명 전원의 두 지표가 KBO 공식 개인 기록과 일치했다. 2023~2025년은 공식 개인 기록과 대조할 예정이다.
+**투수 분석 화면** — 상단에서 시즌과 구단을 선택하면 PostgreSQL에 저장된 투수 명단과 기본 성적을 FastAPI로 조회한다. 전체·선발·불펜·마무리로 명단을 좁혀 볼 수 있다. 개인별 구종 기록은 API까지 구현했고, 선수 상세 화면은 다음 작업이다.
 
-**웹 화면** — React와 TypeScript로 사이드바와 상단 헤더를 구현했다. 메뉴를 선택하면 헤더 제목이 바뀌고, 시즌과 구단을 선택하면 본문에 선택값이 표시된다. 아직 실제 경기 데이터는 연결하지 않았다. [프론트엔드 실행 방법](frontend/README.md)
+**FastAPI** — 구단 목록, 투수 목록과 기본 성적, 투수별 구종 기록을 조회하는 API를 구현했다. React 개발 서버의 5173 포트에서 GET 요청을 보낼 수 있도록 CORS를 설정했다.
+
+**PostgreSQL 연동** — 2023~2026년 10개 구단 투수 522명의 소속, 보직, 기본 성적과 구종별 기록을 PostgreSQL 18에 저장했다. [통합 적재 코드](data_pipeline/database/load_data.py) 한 번으로 선수 정보부터 구종별 성적까지 갱신할 수 있다.
+
+**투수별 구종 분석** — 2023~2026년 10개 구단의 투구 882,451개를 분석해 투수별로 구종마다 몇 구를 던졌는지, 구사율과 평균·최고·최저 구속은 얼마인지 집계했다.
+
+**투수 기본 성적** — 2023~2026년 10개 구단 투수의 등판 경기 수(G)와 투구 이닝(IP)을 집계했다. 2026년에는 투수 296명 전원의 두 지표가 KBO 공식 개인 기록과 일치했다. 2023~2025년은 공식 개인 기록과 대조할 예정이다.
 
 **2023~2026년 정규시즌 2,880경기를 연도별·구단별 CSV 40개로 분리했다.** 각 파일에는 해당 구단의 홈·원정 144경기와 상대 팀의 투구·타격 기록이 함께 들어 있다.
 
@@ -22,7 +28,7 @@ KBO 10개 구단의 경기 기록을 정리하고 선수별 투구와 타격을 
 
 ## 1. 원본 확인과 구단명 변환
 
-[데이터 확인 및 구단명 변환 코드](src/preprocessing/data_check.py)는 2023년부터 2026년까지 한 시즌씩 처리한다. 이 단계에서는 상대 팀의 기록도 살펴볼 수 있도록 10개 구단의 경기를 모두 유지한다.
+[데이터 확인 및 구단명 변환 코드](data_pipeline/preprocessing/data_check.py)는 2023년부터 2026년까지 한 시즌씩 처리한다. 이 단계에서는 상대 팀의 기록도 살펴볼 수 있도록 10개 구단의 경기를 모두 유지한다.
 
 | 정규시즌 | 원본 Parquet 행 수 | 변환 CSV 행 수 |
 | --- | ---: | ---: |
@@ -44,13 +50,13 @@ KBO 10개 구단의 경기 기록을 정리하고 선수별 투구와 타격을 
 
 ## 2. 구단별 경기 추출
 
-[구단별 경기 분리 코드](src/preprocessing/team_separate_game.py)는 연도별 CSV를 한 번씩 읽고, 각 구단이 홈팀 또는 원정팀인 행을 추출한다. 경기 날짜와 경기 ID, 타석 순번, 투구 순번 순으로 정렬한 뒤 연도별 폴더에 저장한다. 한 경기에 여러 투구가 있으므로 경기 수는 고유한 `game_pk`의 개수로 계산한다.
+[구단별 경기 분리 코드](data_pipeline/preprocessing/team_separate_game.py)는 연도별 CSV를 한 번씩 읽고, 각 구단이 홈팀 또는 원정팀인 행을 추출한다. 경기 날짜와 경기 ID, 타석 순번, 투구 순번 순으로 정렬한 뒤 연도별 폴더에 저장한다. 한 경기에 여러 투구가 있으므로 경기 수는 고유한 `game_pk`의 개수로 계산한다.
 
 저장된 40개 파일을 연도별 CSV와 별도로 대조했다. 모든 파일에서 48개 열의 이름과 순서가 유지됐고, 경기 날짜·ID, 홈팀·원정팀, 타석·투구 순번이 해당 구단의 경기만 골라 정렬한 결과와 일치했다.
 
 ## 3. 시즌별 투수 보직 분류
 
-[투수 보직 분류 코드](src/analysis/pitcher_role.py)는 홈팀이 수비하는 초와 원정팀이 수비하는 말을 구분해 해당 구단의 투구만 추출한다. 경기와 투수 ID별로 첫 투구 기록을 남겨 등판 이닝과 점수 차를 확인한다. 팀의 첫 투수는 선발, 이후 투수는 구원으로 집계한다.
+[투수 보직 분류 코드](data_pipeline/analysis/pitcher_role.py)는 홈팀이 수비하는 초와 원정팀이 수비하는 말을 구분해 해당 구단의 투구만 추출한다. 경기와 투수 ID별로 첫 투구 기록을 남겨 등판 이닝과 점수 차를 확인한다. 팀의 첫 투수는 선발, 이후 투수는 구원으로 집계한다.
 
 | 시즌 보직 | 구단별 판정 기준 |
 | --- | --- |
@@ -93,6 +99,53 @@ KBO 10개 구단의 경기 기록을 정리하고 선수별 투구와 타격을 
 
 2026년 통합 결과를 `data/validation/kbo_2026_individual_comparison.csv`의 `KBO_G`, `KBO_OUT`과 다시 대조했다. 이 파일의 자체 집계와 판정 열은 백승현의 등판을 복원하기 전 결과이므로 최신 성적은 아래 통합 파일에서 확인한다.
 
+## 5. 투수별 구종과 구속 분석
+
+[구종 분석 코드](data_pipeline/analysis/picther_pitch_type.py)는 원본 882,837행 중 투구 순번(`pitch_number`)이 0인 볼넷 386건을 제외한다. 이 기록들은 자동 고의사구로 추정되며, 볼넷 기록은 유지하고 투구 분석에서만 제외한다.
+
+| 시즌 | 투구 수 | 구종 미분류 | 구속 결측 |
+| --- | ---: | ---: | ---: |
+| 2023 | 219,839 | 0 | 0 |
+| 2024 | 223,233 | 11 | 11 |
+| 2025 | 217,849 | 0 | 0 |
+| 2026 | 221,530 | 1 | 0 |
+| **합계** | **882,451** | **12** | **11** |
+
+- **구종** — `_naver_pitch_name`의 한글 명칭을 사용한다. 슬라이더와 스위퍼는 당시 분류를 유지하며, 구종이 비어 있으면 ‘미분류’로 집계한다.
+- **구사율(%)** — 구종별 투구 수를 해당 시즌에 해당 구단에서 그 투수가 던진 전체 투구 수로 나눈 뒤 100을 곱한다. 분모에는 미분류 투구도 포함한다. 합계가 100%인지 검증한 뒤 소수점 둘째 자리까지 반올림하므로 저장된 값의 합은 100%와 조금 다를 수 있다.
+- **구속(km/h)** — `release_speed_kmh`가 0인 11구는 모두 미분류에 포함된다. 투구 수에는 포함하고 평균·최고·최저 구속 계산에서는 제외한다. 평균은 소수점 첫째 자리까지 표시한다.
+
+2026년 10월 3일 키움 하영민의 미분류 1구는 기록 구속(151km/h)과 속도 벡터로 추정한 값(약 124km/h)이 달랐다. 구종을 확정할 수 없어 미분류로 남기고 구속은 원본 값을 유지했다.
+
+연도별 결과를 합친 5,090행이 통합 파일과 일치했다. 각 행의 구사율도 시즌·구단·선수 ID별 투구 수로 다시 계산해 저장값과 대조했다.
+
+## 6. PostgreSQL 테이블과 적재 결과
+
+선수는 이름 대신 KBO 선수 ID로 구분한다. 여러 시즌에 걸쳐 이름이 달라진 선수는 가장 최근 시즌의 이름을 사용한다. 시즌 중 이적하면 구단별로 소속을 따로 저장한다. 예를 들어 2026년 이형범은 선수 1명으로 등록되며 KIA 19경기와 한화 8경기를 각각 조회할 수 있다.
+
+| 테이블 | 저장 단위와 항목 | 2023~2026년 적재 행 수 |
+| --- | --- | ---: |
+| `teams` | 구단 코드, 구단명, 화면 표시 색상, 홈구장 | 10 |
+| `players` | 선수 ID와 최근 선수명 | 522 |
+| `player_seasons` | 시즌·선수·구단별 소속 | 1,165 |
+| `pitcher_roles` | 소속별 보직, 선발·구원 등판 수 | 1,165 |
+| `pitcher_stats` | 소속별 등판 경기 수와 아웃 수 | 1,165 |
+| `pitcher_pitch_types` | 소속·구종별 투구 수, 구사율, 평균·최고·최저 구속 | 5,090 |
+
+세 투수 기록 테이블은 `player_seasons`의 `player_season_id`로 연결한다. 구원 등판 수는 보정한 전체 등판 수에서 선발 등판 수를 빼서 계산한다. 이 방식으로 2024년 NC 이용찬의 무투구 구원 등판도 반영했다.
+
+## 프로젝트 구조
+
+| 경로 | 역할 |
+| --- | --- |
+| `frontend/src/` | React 화면과 사용자 입력 처리 |
+| `backend/` | FastAPI 라우터, 응답 스키마, 조회 서비스 |
+| `data_pipeline/` | 전처리, 기록 검증, 성적 분석, PostgreSQL 연결과 적재 |
+| `database/` | 테이블 생성과 구단 등록 SQL |
+| `data/` | 원본 Parquet와 집계 CSV |
+
+백엔드와 적재 코드가 [DB 연결 함수](data_pipeline/database/db_connection.py)를 공유한다. 아래 명령은 프로젝트 최상위 폴더에서 실행한다.
+
 ## 데이터 전처리 및 분석 실행 방법
 
 [slothman3878의 KBO Play-by-Play](https://huggingface.co/datasets/slothman3878/kbo_playbyplay/tree/e2cd82b064902a4d42de128de6bf9043e62c6d80/v0)에서 `kbo_pbp_2023.parquet`부터 `kbo_pbp_2026.parquet`까지 네 파일을 받아 프로젝트의 `data/raw/` 폴더에 넣는다. 게시자가 명시한 라이선스는 CC BY 4.0이며 원출처 관련 조건은 데이터셋 설명을 참고한다. 원본과 결과 파일은 Git에서 제외한다.
@@ -102,9 +155,9 @@ Python 3.13을 설치한 뒤 프로젝트 폴더에서 PowerShell로 실행한�
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe src/preprocessing/data_check.py
-.\.venv\Scripts\python.exe src/preprocessing/team_separate_game.py
-.\.venv\Scripts\python.exe src/analysis/pitcher_role.py
+.\.venv\Scripts\python.exe data_pipeline/preprocessing/data_check.py
+.\.venv\Scripts\python.exe data_pipeline/preprocessing/team_separate_game.py
+.\.venv\Scripts\python.exe data_pipeline/analysis/pitcher_role.py
 ```
 
 구단별 경기 CSV 40개가 준비돼 있다면 마지막 명령만 실행한다. 보직 분류 결과는 `data/pitcher/{연도}/`에 저장된다. 각 스크립트는 같은 이름의 결과 파일을 덮어쓴다.
@@ -114,24 +167,98 @@ python -m venv .venv
 연도별 구단명 변환 CSV와 **수동 보정표 `data/validation/manual_outs.csv`** 가 필요하다. 보정표는 Git 제외 대상이므로 새 환경에서는 별도로 복사해야 한다. 보직 분류 결과는 사용하지 않는다.
 
 ```powershell
-.\.venv\Scripts\python.exe src/validation/check_missing_outs.py
-.\.venv\Scripts\python.exe src/validation/correct_missing_outs.py
-.\.venv\Scripts\python.exe src/validation/apply_manual_outs.py
-.\.venv\Scripts\python.exe src/analysis/pitcher_basic_stats.py
+.\.venv\Scripts\python.exe data_pipeline/validation/check_missing_outs.py
+.\.venv\Scripts\python.exe data_pipeline/validation/correct_missing_outs.py
+.\.venv\Scripts\python.exe data_pipeline/validation/apply_manual_outs.py
+.\.venv\Scripts\python.exe data_pipeline/analysis/pitcher_basic_stats.py
 ```
 
 검토 내역은 `data/validation/`, 경기별 보정 기록은 `data/corrected/`에 저장된다. 최종 성적은 `data/pitcher/`의 연도별 `kbo_{연도}_pitcher_basic_stats.csv`와 통합 파일 `kbo_2023_2026_pitcher_basic_stats.csv`에서 확인할 수 있다.
+
+### 투수별 구종 집계
+
+`data/processed/`에 연도별 구단명 변환 CSV가 있으면 아래 명령만 실행한다.
+
+```powershell
+.\.venv\Scripts\python.exe data_pipeline/analysis/picther_pitch_type.py
+```
+
+결과는 `data/pitcher/pitch_type/`에 연도별 `kbo_{연도}_pitch_type.csv` 4개와 통합 파일 `kbo_2023_2026_pitch_type.csv`로 저장된다.
 
 ### CSV 저장 중 발생한 파일 잠금 오류
 
 2023년 CSV를 덮어쓰는 과정에서 `PermissionError: [Errno 13]`이 발생했다. 파일은 읽기 전용이 아니었지만 다른 프로그램이 사용 중이어서 쓰기가 차단됐다. 같은 오류가 나면 오류 메시지 마지막 줄에서 파일명을 확인하고, 해당 파일을 열어 둔 프로그램에서 파일을 닫은 뒤 다시 실행한다.
 
-## 다음 단계
+## PostgreSQL 설정과 데이터 적재
 
-2023~2025년 투수 개인별 등판 수와 투구 이닝을 KBO 공식 기록과 대조하고, 차이가 있는 선수는 경기별 등판 내역을 확인한다.
+1. PostgreSQL에 `kbo_analytics` 데이터베이스를 생성하고 VS Code의 PostgreSQL 확장에서 해당 DB에 연결한다.
+2. 빈 DB에서 [schema.sql](database/schema.sql)을 한 번 실행한 뒤 [insert_teams.sql](database/insert_teams.sql)로 10개 구단을 등록한다. 기존 DB의 성적을 갱신할 때는 테이블을 다시 만들 필요가 없다.
+3. 프로젝트 최상위에 `.env`를 만들고 아래 예시의 계정과 비밀번호를 로컬 환경에 맞게 바꾼다. 실제 접속 정보가 담긴 `.env`는 Git에서 제외한다.
 
-홈 화면에 최근 경기일의 결과와 정규시즌 순위표를 연결한다. 구단명을 선택하면 투수·타자 탭이 있는 구단 상세 화면으로 이동하도록 구현할 예정이다.
+```dotenv
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=kbo_analytics
+DB_USER=postgres
+DB_PASSWORD=your_local_password
+```
 
-2026년 두산 파일에서 3월 28일 NC전(`20260328OBNC02026`)을 추출해 타석별 투구 수를 집계한다.
+[연결 테스트](data_pipeline/database/db_connection.py)로 구단 10개가 조회되는지 확인한다. 앞 단계에서 만든 보직 CSV 40개, 기본 성적 통합 CSV, 구종 통합 CSV가 준비되면 두 번째 명령으로 적재한다.
 
-앞서 살펴본 이 경기의 두 번째 타석은 9구 끝에 볼넷으로 끝났다. 9개 행의 타석 결과(`events`)에 모두 `walk`가 기록돼 있어 행을 그대로 세면 볼넷이 9개가 된다. 경기 ID와 타석 순번(`at_bat_number`)으로 투구를 묶어 **9구, 볼넷 1개**로 집계되는지 확인할 예정이다.
+```powershell
+.\.venv\Scripts\python.exe data_pipeline/database/db_connection.py
+.\.venv\Scripts\python.exe data_pipeline/database/load_data.py
+```
+
+적재 코드는 구단 코드와 선수 소속을 대조하고 중복을 검사한다. 기존 소속 ID는 유지하고 선수명과 성적을 갱신하며, 새 기록은 추가한다. 오류가 발생하면 이번 실행에서 변경한 내용을 모두 취소한다. CSV에서 빠진 기존 DB 행은 자동 삭제하지 않는다.
+
+## API 실행과 조회
+
+PostgreSQL에 데이터를 적재한 뒤 프로젝트 최상위에서 서버를 실행한다.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
+```
+
+[Swagger UI](http://127.0.0.1:8000/docs)에서 다음 GET 요청을 테스트할 수 있다.
+
+| 조회 대상 | 요청 예시 |
+| --- | --- |
+| 전체 구단 | `/api/teams` |
+| 2026년 두산 투수 목록과 기본 성적 | `/api/pitchers?season=2026&team_id=OB` |
+| 2026년 곽빈의 구종별 기록 | `/api/pitchers/68220/pitches?season=2026&team_id=OB` |
+
+## 웹 화면 실행과 투수 명단 확인
+
+FastAPI 서버를 켜 둔 상태에서 두 번째 터미널을 열고 프로젝트 최상위에서 실행한다. 패키지가 설치돼 있다면 `npm ci`는 생략한다.
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+1. [홈페이지](http://localhost:5173)에서 **투수 분석**을 선택한다. [상단 헤더](frontend/src/components/layout/Header.tsx)는 API에서 받아 온 구단명을 표시하고, 조회할 때는 구단 코드를 사용한다.
+2. **2026 시즌 → 두산**을 선택하면 투수 27명의 구단, 선수명, 보직, 등판 수, 선발·구원 등판 수, 투구 이닝(IP)이 표시된다. 시즌이나 구단을 변경하면 [투수 조회 코드](frontend/src/api/pitcher.ts)가 새 명단을 요청한다.
+3. [투수 분석 화면](frontend/src/pages/PitcherPage.tsx)에서 보직 필터를 선택한다. 2026년 두산은 선발 6명, 불펜 20명, 마무리 1명이다. 화면의 **마무리**는 DB의 `마무리 후보`를 표시하는 이름이며 보직 판정 기준은 동일하다.
+
+전체 구단을 선택하면 이적 선수의 기록이 소속별로 표시된다. 예를 들어 2026년에는 투수 296명의 기록이 297건으로 나온다.
+
+## 다음 작업
+
+### 1. 투수 상세 화면
+
+- [ ] 명단에서 선수 이름을 클릭하면 기본 성적과 구종 분석을 볼 수 있도록 한다. 목록으로 돌아올 때 시즌·구단·보직 선택을 유지한다.
+- [ ] 선택한 행의 선수 ID, 시즌, 구단 코드로 `/api/pitchers/{player_id}/pitches`를 호출한다. 전체 구단에서 이적 선수를 선택해도 해당 소속의 기록만 표시한다.
+- [ ] 구사율 도넛 차트, 평균 구속 막대 차트, 구종별 투구 수와 평균·최고·최저 구속 표를 만든다. 구속 결측값은 ‘–’로 표시한다.
+- [ ] 2026년 두산 곽빈을 선택해 5개 구종과 직구 1,150구(43.17%)가 표시되는지 확인한다.
+
+### 2. 기록 검증과 성적 확장
+
+- [ ] 2023~2025년 개인별 등판 수와 투구 이닝을 KBO 공식 기록과 대조하고, 차이가 있는 선수의 경기별 등판 내역을 확인한다.
+- [ ] 2026년 3월 28일 두산·NC전(`20260328OBNC02026`)의 두 번째 타석을 검증 사례로 사용한다. 경기 ID와 타석 순번으로 묶어 9구에 반복된 `walk`를 볼넷 1개로 집계한다.
+
+### 3. 대시보드와 구단 상세 화면
+
+- [ ] 최근 경기일의 경기 결과와 정규시즌 순위표를 홈 화면에 표시한다.
+- [ ] 순위표에서 구단을 선택하면 감독과 1군 엔트리를 투수·타자별로 확인할 수 있도록 한다.
