@@ -1,0 +1,83 @@
+# 1. 라이브러리 불러오기
+from fastapi import APIRouter, Query
+
+from backend.schemas.pitcher import (
+    PitcherResponse,
+    PitchTypeResponse
+)
+
+from backend.services.pitcher_service import (
+    get_pitchers,
+    get_pitcher_pitches
+)
+# 2. 투수 API 라우터 설정
+router = APIRouter(
+    prefix="/api/pitchers",
+    tags=["Pitchers"]
+)
+
+
+# 3. 투수 목록 조회 API
+@router.get(
+    "",
+    response_model=list[PitcherResponse],
+    summary="투수 목록 및 기본 성적 조회"
+)
+def read_pitchers(
+
+    season: int | None = Query(
+        default=None,
+        description="시즌 연도"
+    ),
+
+    team_id: str | None = Query(
+        default=None,
+        description="구단 코드 (OB, LG, HT 등)"
+    ),
+
+    role: str | None = Query(
+        default=None,
+        description="투수 보직 (선발, 불펜, 마무리 후보)"
+    ),
+
+    player_name: str | None = Query(
+        default=None,
+        description="선수 이름 검색"
+    )
+
+):
+
+    return get_pitchers(
+        season=season,
+        team_id=team_id,
+        role=role,
+        player_name=player_name
+    )
+    
+# 4. 투수 개인별 구종 조회 API
+@router.get(
+    "/{player_id}/pitches",
+    response_model=list[PitchTypeResponse],
+    summary="투수 개인별 구종 분석 조회"
+)
+def read_pitcher_pitches(
+
+    player_id: int,
+
+    season: int | None = Query(
+        default=None,
+        description="시즌 연도"
+    ),
+
+    team_id: str | None = Query(
+        default=None,
+        description="구단 코드 (OB, LG, HT 등)"
+    )
+
+):
+
+    return get_pitcher_pitches(
+        player_id=player_id,
+        season=season,
+        team_id=team_id
+    )
