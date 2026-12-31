@@ -8,7 +8,10 @@ from urllib.parse import urlencode
 from urllib.request import build_opener, HTTPCookieProcessor, urlopen
 
 import pandas as pd
-from official_stats import COUNTS, DATA, prepare
+if __package__:
+    from .official_stats import COUNTS, DATA, prepare
+else:
+    from official_stats import COUNTS, DATA, prepare
 
 BASE = "https://www.koreabaseball.com/Record/"
 

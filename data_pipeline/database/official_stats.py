@@ -67,7 +67,38 @@ def prepare(totals=None, daily=None):
     return split
 
 
+def opponent_stats(split):
+    """한 타석에 반복되는 결과는 마지막 투구에서 한 번만 센다."""
+    at_bats = {"single", "double", "triple", "home_run", "strikeout", "field_out",
+               "field_error", "fielders_choice", "double_play", "triple_play"}
+    other = {"walk", "hit_by_pitch", "sac_fly", "sac_bunt", "catcher_interference"}
+    columns = ["game_pk", "at_bat_number", "pitch_number", "pitcher", "events",
+               "inning_topbot", "home_team", "away_team"]
+    for year, group in split.groupby("season"):
+        pitches = pd.read_csv(DATA / f"processed/kbo_pbp_{year}_teams.csv", usecols=columns)
+        pa = (pitches.sort_values("pitch_number", kind="stable")
+              .drop_duplicates(["game_pk", "at_bat_number"], keep="last").copy())
+        pa["team"] = pa.home_team.where(pa.inning_topbot == "top", pa.away_team)
+        counts = pa.groupby(["pitcher", "team"]).events.value_counts().unstack(fill_value=0)
+        unknown = set(counts.columns) - at_bats - other
+        if unknown:
+            raise ValueError(f"{year} 미분류 타석 결과: {unknown}")
+        counts = counts.reindex(columns=sorted(at_bats | other), fill_value=0)
+        counts.index.names = ["player_id", "team"]
+        counts["hits_allowed"] = counts.single + counts.double + counts.triple + counts.home_run
+        checks = {"hits_allowed": "hits_allowed", "home_run": "home_runs_allowed",
+                  "strikeout": "strikeouts", "hit_by_pitch": "hit_by_pitch"}
+        pd.testing.assert_frame_equal(
+            counts[list(checks)].rename(columns=checks).sort_index(),
+            group.set_index(["player_id", "team"])[list(checks.values())].sort_index(),
+            check_dtype=False, check_names=False)
+        counts["ab"] = counts[sorted(at_bats)].sum(axis=1)
+        for (pid, team), row in counts.iterrows():
+            yield (year, pid, team), int(row.ab), int(row.double), int(row.triple), int(row.sac_fly)
+
+
 def save(cur, split):
+    opponents = list(opponent_stats(split))
     cur.execute((ROOT / "database/official_pitcher_seasons.sql").read_text(encoding="utf-8"))
     cur.execute("""SELECT ps.season, ps.player_id, t.team_name, ps.player_season_id
                    FROM player_seasons ps JOIN teams t USING (team_id)""")
@@ -87,6 +118,13 @@ def save(cur, split):
           hit_by_pitch=excluded.hit_by_pitch, strikeouts=excluded.strikeouts,
           runs_allowed=excluded.runs_allowed
     """, values)
+    cur.executemany("""
+        INSERT INTO pitcher_opponent_stats (player_season_id, at_bats, doubles, triples, sac_flies)
+        VALUES (%s,%s,%s,%s,%s)
+        ON CONFLICT (player_season_id) DO UPDATE SET
+          at_bats=excluded.at_bats, doubles=excluded.doubles,
+          triples=excluded.triples, sac_flies=excluded.sac_flies
+    """, [(ids[key], *stats) for key, *stats in opponents])
 
 
 if __name__ == "__main__":
