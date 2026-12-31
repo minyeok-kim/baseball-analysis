@@ -1,5 +1,7 @@
 # 1. 라이브러리 불러오기
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
+from backend.services.pitcher_analysis import analyze
+from backend.services.pitcher_profile import official_profile
 
 from backend.schemas.pitcher import (
     PitcherResponse,
@@ -54,6 +56,26 @@ def read_pitchers(
         player_name=player_name
     )
     
+@router.get("/{player_id}/seasons", response_model=list[PitcherResponse])
+def seasons(player_id: int):
+    return get_pitchers(player_id=player_id)
+
+
+@router.get("/{player_id}/profile")
+def profile(player_id: int):
+    if not get_pitchers(player_id=player_id):
+        raise HTTPException(404, "선수 기록 없음")
+    return official_profile(player_id)
+
+
+@router.get("/{player_id}/analysis")
+def analysis(player_id: int, season: int = Query(ge=2023, le=2026), team_id: str = Query()):
+    rows = get_pitchers(season=season, team_id=team_id, player_id=player_id)
+    if not rows:
+        raise HTTPException(404, "시즌 기록 없음")
+    return analyze(season, player_id, rows[0]["team_name"])
+
+
 # 4. 투수 개인별 구종 조회 API
 @router.get(
     "/{player_id}/pitches",

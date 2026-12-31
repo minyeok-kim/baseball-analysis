@@ -20,6 +20,17 @@ class SeasonLine(BaseModel):
     runs_allowed: int | None
     earned_runs: int
     era: float | None
+    whip: float | None
+    k_per_9: float | None
+    bb_per_9: float | None
+    hr_per_9: float | None
+    k_bb: float | None
+    fip: float | None
+    avg_against: float | None
+    obp_against: float | None
+    slg_against: float | None
+    ops_against: float | None
+    babip: float | None
 
 
 class PitcherResponse(BaseModel):
@@ -37,7 +48,7 @@ class PitcherResponse(BaseModel):
     outs: int
     ip: str
     
-# 3. 투수 구종별 성적 응답 데이터 구조
+# 투수 구종별 성적 응답 데이터 구조
 class PitchTypeResponse(BaseModel):
 
     season: int
@@ -45,9 +56,14 @@ class PitchTypeResponse(BaseModel):
     team_name: str
     player_id: int
     player_name: str
+
     pitch_name: str
     pitch_count: int
     usage_rate: float
+
     avg_speed: float | None
     max_speed: float | None
     min_speed: float | None
+
+    # 구종별 세부 지표
+    metrics: dict[str, int | float | None] | None = None

@@ -8,7 +8,8 @@ def get_pitchers(
     season: int | None = None,
     team_id: str | None = None,
     role: str | None = None,
-    player_name: str | None = None
+    player_name: str | None = None,
+    player_id: int | None = None
 ):
 
     # 3. 기본 조회 SQL
@@ -24,17 +25,48 @@ def get_pitchers(
                    SUM(o.home_runs_allowed) AS home_runs_allowed,
                    SUM(o.hit_by_pitch) AS hit_by_pitch,
                    SUM(o.runs_allowed) AS runs_allowed,
+                   CASE WHEN COUNT(a.player_season_id) = COUNT(*) THEN SUM(a.at_bats) END AS ab,
+                   SUM(a.doubles) AS doubles, SUM(a.triples) AS triples, SUM(a.sac_flies) AS sf,
                    ROUND(27.0 * SUM(o.earned_runs) / NULLIF(SUM(o.outs), 0), 2) AS era
             FROM official_pitcher_seasons o
+            LEFT JOIN pitcher_opponent_stats a USING (player_season_id)
             JOIN player_seasons s USING (player_season_id)
             JOIN teams t USING (team_id)
             GROUP BY s.season, s.player_id, GROUPING SETS ((s.team_id, t.team_name), ())
+        ), components AS (
+            SELECT lines.*,
+                   13 * home_runs_allowed + 3 * (walks + hit_by_pitch) - 2 * strikeouts AS fip_num,
+                   1.0 * (hits_allowed + walks + hit_by_pitch)
+                       / NULLIF(ab + walks + hit_by_pitch + sf, 0) AS obp,
+                   1.0 * (hits_allowed + doubles + 2 * triples + 3 * home_runs_allowed)
+                       / NULLIF(ab, 0) AS slg
+            FROM lines
+        ), league AS (
+            -- 구단 필터와 무관하게 리그 전체의 시즌 합계만 한 번씩 반영한다.
+            SELECT season, (27.0 * SUM(earned_runs) - 3.0 * SUM(fip_num))
+                              / NULLIF(SUM(outs), 0) AS fip_constant
+            FROM components WHERE team_id IS NULL GROUP BY season
+        ), rates AS (
+            SELECT c.*,
+                   ROUND(3.0 * (hits_allowed + walks) / NULLIF(outs, 0), 2) AS whip,
+                   ROUND(27.0 * strikeouts / NULLIF(outs, 0), 2) AS k_per_9,
+                   ROUND(27.0 * walks / NULLIF(outs, 0), 2) AS bb_per_9,
+                   ROUND(27.0 * home_runs_allowed / NULLIF(outs, 0), 2) AS hr_per_9,
+                   ROUND(1.0 * strikeouts / NULLIF(walks, 0), 2) AS k_bb,
+                   ROUND(3.0 * fip_num / NULLIF(outs, 0) + fip_constant, 2) AS fip,
+                   ROUND(1.0 * hits_allowed / NULLIF(ab, 0), 3) AS avg_against,
+                   ROUND(obp, 3) AS obp_against, ROUND(slg, 3) AS slg_against,
+                   ROUND(obp + slg, 3) AS ops_against,
+                   ROUND(1.0 * (hits_allowed - home_runs_allowed)
+                       / NULLIF(ab - strikeouts - home_runs_allowed + sf, 0), 3) AS babip
+            FROM components c JOIN league USING (season)
         ), summaries AS (
             SELECT season, player_id,
-                   jsonb_agg((to_jsonb(l) - 'season' - 'player_id') ||
+                   jsonb_agg((to_jsonb(l) - ARRAY['season','player_id','ab','doubles','triples',
+                                                  'sf','fip_num','obp','slg']) ||
                              jsonb_build_object('team_name', COALESCE(team_name, '시즌 합계'))
                              ORDER BY team_id NULLS FIRST) AS season_stats
-            FROM lines l GROUP BY season, player_id
+            FROM rates l GROUP BY season, player_id
         )
         SELECT
             COALESCE(summary.season_stats, '[]'::jsonb) AS season_stats,
@@ -98,6 +130,10 @@ def get_pitchers(
         params.append(f"%{player_name}%")
 
 
+    if player_id is not None:
+        query += " AND ps.player_id = %s"
+        params.append(player_id)
+
     # 9. 정렬 기준
     query += """
         ORDER BY
@@ -148,7 +184,8 @@ def get_pitcher_pitches(
             pt.usage_rate,
             pt.avg_speed,
             pt.max_speed,
-            pt.min_speed
+            pt.min_speed,
+            pt.metrics
 
         FROM pitcher_pitch_types pt
 
