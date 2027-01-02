@@ -1,75 +1,51 @@
-# React + TypeScript + Vite
+# KBO Baseball Analytics Platform
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+KBO 정규시즌 경기 결과와 순위에서 출발해 구단과 선수의 투구·타격 기록을 살펴볼 수 있도록 개발 중인 개인 프로젝트다.
 
-Currently, two official plugins are available:
+## 현재 구현한 기능
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+다크 모드의 대시보드에 왼쪽 사이드바와 상단 헤더를 구성했다. 현재 화면에서는 메뉴와 조회 조건의 변화가 어떻게 연결되는지 확인할 수 있다.
 
-## React Compiler
+| 조작 | 화면에서 확인할 수 있는 변화 |
+| --- | --- |
+| 사이드바에서 투수 분석 선택 | 선택한 메뉴가 강조되고 헤더 제목이 ‘투수 분석’으로 바뀐다. |
+| 시즌 선택 | 2023~2026년 중 선택한 시즌이 본문에 표시된다. |
+| 구단 선택 | 전체 구단 또는 KBO 10개 구단 중 선택한 팀이 본문에 표시된다. |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+초기 화면은 **대시보드 · 2026 시즌 · 전체 구단**이다. 현재 메뉴를 선택하면 제목과 강조 표시가 바뀐다. 메뉴별 상세 화면, 경기 데이터 조회, 로그인과 알림은 아직 연결하지 않았다.
 
-## Expanding the ESLint configuration
+## 화면 구성과 상태 관리
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+메뉴 선택과 헤더 제목이 항상 일치하도록 React의 `useState`로 선택값을 한 곳에서 관리한다. 사이드바에서 메뉴를 클릭하면 부모 컴포넌트가 상태를 갱신하고, 헤더는 변경된 값을 props로 받아 표시한다.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+| 파일 | 역할 |
+| --- | --- |
+| [App.tsx](src/App.tsx) | 메뉴, 시즌, 구단 상태를 관리하고 레이아웃을 구성한다. |
+| [Sidebar.tsx](src/components/layout/Sidebar.tsx) | 분석 메뉴를 그룹별로 표시하고 사용자가 선택한 메뉴를 강조한다. |
+| [Header.tsx](src/components/layout/Header.tsx) | 현재 메뉴 제목과 시즌·구단 선택 목록을 표시한다. |
+| [index.css](src/index.css) | Tailwind CSS를 불러온다. |
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## 로컬 실행
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+React 19, TypeScript, Vite 8, Tailwind CSS 4, Lucide React를 사용한다. 개발 환경은 Windows, Node.js 24, npm 11이다.
 
+`package.json`과 `package-lock.json`이 있는 폴더에서 PowerShell을 연다. 저장소에 `frontend` 폴더가 있다면 먼저 `cd frontend`로 이동한다.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+터미널의 `Local` 주소를 브라우저에서 연다. 현재 화면은 Python이나 야구 원본 데이터 없이 실행할 수 있다.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+| 명령어 | 용도 |
+| --- | --- |
+| `npm.cmd run lint` | ESLint로 코드 검사 |
+| `npm.cmd run build` | TypeScript 검사 후 배포용 파일 생성 |
+| `npm.cmd run preview` | 빌드 결과를 로컬에서 미리 보기 |
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## 다음 단계
 
-```
+- [ ] 홈 상단에 최근 경기일의 결과를 한 번에 최대 5경기까지 표시한다.
+- [ ] 정규시즌 순위표에서 구단을 선택하면 해당 구단의 상세 화면으로 이동하도록 만든다.
+- [ ] 두산을 시작으로 투수·타자 탭과 선수별 분석 화면을 연결한다. 등록일별 1군 명단을 확보하기 전에는 경기 기록에 등장한 선수를 ‘시즌 출전 선수’로 표시한다.

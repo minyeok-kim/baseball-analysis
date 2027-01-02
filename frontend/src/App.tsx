@@ -7,17 +7,16 @@ import { getTeams } from "./api/team"
 import type { Team } from "./types/team"
 
 import PitcherPage from "./pages/PitcherPage"
+import PlayerPage from "./pages/PlayerPage"
+import { go, listRoute, useRoute } from "./navigation"
 
 function App() {
 
-  // 현재 선택된 메뉴
-  const [activeMenu, setActiveMenu] = useState("대시보드")
-
-  // 현재 선택된 시즌
-  const [selectedYear, setSelectedYear] = useState("2026")
-
-  // 현재 선택된 구단 코드
-  const [selectedTeam, setSelectedTeam] = useState("")
+  const route = useRoute()
+  const activeMenu = route.get("menu") || "대시보드"
+  const selectedYear = route.get("year") || "2026"
+  const selectedTeam = route.get("team") || ""
+  const player = Number(route.get("player"))
 
   // DB에서 불러온 구단 목록
   const [teams, setTeams] = useState<Team[]>([])
@@ -68,7 +67,7 @@ function App() {
       {/* 좌측 사이드바 */}
       <Sidebar
         activeMenu={activeMenu}
-        setActiveMenu={setActiveMenu}
+        setActiveMenu={menu => go({ ...listRoute, menu })}
       />
 
 
@@ -79,16 +78,18 @@ function App() {
         <Header
           activeMenu={activeMenu}
           selectedYear={selectedYear}
-          setSelectedYear={setSelectedYear}
+          setSelectedYear={year => go({ year })}
           selectedTeam={selectedTeam}
-          setSelectedTeam={setSelectedTeam}
+          setSelectedTeam={team => go({ ...listRoute, team })}
           teams={teams}
         />
 
 
         {/* 메인 콘텐츠 */}
-        <main className="flex-1 overflow-y-auto p-8">
-          {activeMenu === "투수 분석" ? (
+        <main key={activeMenu + player} className="flex-1 overflow-y-auto p-4 lg:p-8">
+          {activeMenu === "투수 분석" && player > 0 ? (
+            <PlayerPage key={player} player={player} year={Number(selectedYear)} />
+          ) : activeMenu === "투수 분석" ? (
             <PitcherPage
               selectedYear={selectedYear}
               selectedTeam={selectedTeam}

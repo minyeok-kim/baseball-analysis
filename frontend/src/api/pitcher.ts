@@ -4,6 +4,12 @@ import type { Pitcher, PitchType } from "../types/pitcher"
 // 백엔드 서버 주소
 const API_URL = "http://127.0.0.1:8000"
 
+export async function playerData<T>(id: number, path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(`${API_URL}/api/pitchers/${id}/${path}`, { signal })
+  if (!response.ok) throw new Error("선수 기록을 불러오지 못했습니다.")
+  return response.json()
+}
+
 
 // 투수 목록 조회
 export async function getPitchers(

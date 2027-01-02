@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 
 import { getPitcherPitches } from "../../api/pitcher"
+import AdvancedStats from "./AdvancedStats"
 import type { Pitcher, PitchType } from "../../types/pitcher"
 
 
@@ -32,6 +33,96 @@ function formatSpeed(speed: number | null) {
   return speed === null ? "-" : speed.toFixed(1)
 }
 
+
+function formatPercent(value?: number | null) {
+  return value == null ? "–" : value.toFixed(2) + "%"
+}
+
+function formatMovement(value?: number | null) {
+  if (value == null) return "–"
+  const rounded = value.toFixed(1)
+  if (Number(rounded) === 0) return "0.0"
+  return value > 0 ? "+" + rounded : rounded
+}
+
+const horizontalPitches = ["투심", "싱커", "커터", "슬라이더", "스위퍼"]
+const verticalPitches = ["직구", "포크", "커브", "체인지업"]
+
+function PitchMetricsTables({ pitches }: { pitches: PitchType[] }) {
+  const tables = [
+    {
+      title: "구종별 투구 결과",
+      columns: ["구종", "헛스윙률", "스트라이크율", "피안타율", "피홈런", "결정구 사용률"],
+      description: "결정구 사용률은 2스트라이크 이후 던진 전체 공 중 해당 구종의 비율입니다.",
+      cells: ({ metrics: m }: PitchType) => (
+        <>
+          <td className="text-sky-300" title={m ? `헛스윙 ${m.miss} / 스윙 ${m.swing}` : undefined}>
+            {formatPercent(m?.whiff)}
+          </td>
+          <td>{formatPercent(m?.strike_pct)}</td>
+          <td title={m ? `${m.ab}타수 ${m.hit}피안타` : undefined}>{m?.avg?.toFixed(3) ?? "–"}</td>
+          <td>{m?.hr ?? "–"}</td>
+          <td className="text-emerald-400">{formatPercent(m?.finish)}</td>
+        </>
+      ),
+    },
+    {
+      title: "구종별 무브먼트",
+      columns: ["구종", "전체 투구 수", "측정 투구 수", "수평 (cm)", "수직 (cm)"],
+      description: "궤적이 있는 공만으로 추정한 평균입니다. 하늘색은 구종별로 먼저 볼 방향입니다.",
+      cells: ({ pitch_name: name, pitch_count, metrics: m }: PitchType) => (
+        <>
+          <td>{pitch_count.toLocaleString()}</td>
+          <td>{m?.tracked?.toLocaleString() ?? "–"}</td>
+          <td className={horizontalPitches.includes(name) ? "font-bold text-sky-300" : ""}>
+            {formatMovement(m?.horizontal)}
+          </td>
+          <td className={verticalPitches.includes(name) ? "font-bold text-sky-300" : ""}>
+            {formatMovement(m?.vertical)}
+          </td>
+        </>
+      ),
+    },
+  ]
+
+  return (
+    <>
+      {tables.map(({ title, columns, description, cells }) => (
+        <section key={title} className="mt-8">
+          <h3 className="mb-4 text-lg font-semibold text-white">{title}</h3>
+          <div className="overflow-x-auto rounded-xl border border-slate-700">
+            <table aria-label={title} className="w-full whitespace-nowrap text-center text-sm tabular-nums">
+              <thead className="bg-slate-800 text-slate-300">
+                <tr>
+                  {columns.map(label => <th key={label} scope="col" className="px-4 py-3">{label}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-slate-300">
+                {pitches.map(pitch => (
+                  <tr key={pitch.pitch_name} className="hover:bg-slate-800/50">
+                    <th scope="row" className="px-4 py-4 font-semibold"
+                      style={{ color: pitchColors[pitch.pitch_name] ?? "#94A3B8" }}>
+                      {pitch.pitch_name}
+                    </th>
+                    {cells(pitch)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-slate-400">{description}</p>
+        </section>
+      ))}
+      <details className="mt-3 text-sm leading-6 text-slate-400">
+        <summary className="cursor-pointer text-sky-300">구종별 기록 계산 기준</summary>
+        <p>헛스윙률은 번트 헛스윙과 번트 파울을 제외한 스윙 중 헛스윙 비율입니다.</p>
+        <p>스트라이크율은 파울과 인플레이 타구를 포함합니다. 피안타율과 피홈런은 타석 마지막 공에 기록합니다.</p>
+        <p>수평은 원자료의 X축 부호를 따릅니다. 수직 양수는 중력만 작용할 때보다 덜 떨어졌다는 뜻입니다.</p>
+        <p>계산할 수 없는 값은 –로 표시합니다.</p>
+      </details>
+    </>
+  )
+}
 
 function PitcherDetail({ pitcher }: PitcherDetailProps) {
 
@@ -113,24 +204,6 @@ function PitcherDetail({ pitcher }: PitcherDetailProps) {
   return (
     <div className="bg-[#0B1120] p-6 text-left">
 
-      {/* 선수 정보 */}
-      <div className="mb-6 flex items-center gap-3">
-
-        <h2 className="text-2xl font-bold text-white">
-          {pitcher.player_name}
-        </h2>
-
-        <span className="text-sm text-slate-400">
-          {pitcher.season} 시즌 · {pitcher.team_name}
-        </span>
-
-        <span className="rounded-md bg-blue-500/15 px-3 py-1 text-xs text-blue-400">
-          {pitcher.role === "마무리 후보"
-            ? "마무리"
-            : pitcher.role}
-        </span>
-
-      </div>
 
 
       {/* 기본 성적 */}
@@ -206,6 +279,10 @@ function PitcherDetail({ pitcher }: PitcherDetailProps) {
         </div>
       ) : (
         <p className="mb-5 text-slate-400">공식 시즌 기록이 없습니다.</p>
+      )}
+
+      {visibleLines.length > 0 && (
+        <AdvancedStats lines={visibleLines} teamName={pitcher.team_name} />
       )}
 
       <h3 className="mb-4 text-lg font-semibold text-white">
@@ -398,6 +475,7 @@ function PitcherDetail({ pitcher }: PitcherDetailProps) {
 
           </div>
 
+          <PitchMetricsTables pitches={pitches} />
         </>
 
       )}

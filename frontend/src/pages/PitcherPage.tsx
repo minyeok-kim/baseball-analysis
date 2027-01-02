@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 
 import { getPitchers } from "../api/pitcher"
 import type { Pitcher } from "../types/pitcher"
 
-import PitcherDetail from "../components/pitcher/PitcherDetail"
+import { go, href, useRoute } from "../navigation"
 
 // 전달받을 데이터 타입
 type PitcherPageProps = {
@@ -29,8 +29,7 @@ function PitcherPage({
   const [pitchers, setPitchers] = useState<Pitcher[]>([])
 
   // 선택한 보직
-  const [selectedRole, setSelectedRole] = useState("전체")
-  const [selectedPitcher, setSelectedPitcher] = useState<string | null>(null)
+  const selectedRole = useRoute().get("role") || "전체"
 
   // 로딩 및 오류 상태
   const [loading, setLoading] = useState(true)
@@ -133,7 +132,7 @@ function PitcherPage({
 
           <button
             key={role}
-            onClick={() => setSelectedRole(role)}
+            onClick={() => go({ role })}
             className={`rounded-lg px-5 py-2 text-sm font-medium transition-colors ${
               selectedRole === role
                 ? "bg-blue-600 text-white"
@@ -172,24 +171,20 @@ function PitcherPage({
 
             {filteredPitchers.map((pitcher) => {
               const pitcherKey = `${pitcher.season}-${pitcher.team_id}-${pitcher.player_id}`
-              const isSelected = selectedPitcher === pitcherKey
 
               return (
-                <Fragment key={pitcherKey}>
-                  <tr className={isSelected ? "bg-blue-600/15" : "hover:bg-slate-800"}>
+                  <tr key={pitcherKey} className="hover:bg-slate-800">
                     <td className="px-4 py-4">{pitcher.team_name}</td>
                     <td className="px-4 py-4">
-                      <button
-                        type="button"
-                        aria-expanded={isSelected}
-                        onClick={() => setSelectedPitcher(isSelected ? null : pitcherKey)}
+                      <a
+                        href={href({ player: pitcher.player_id, club: pitcher.team_id, tab: "profile" })}
                         className="cursor-pointer font-semibold text-blue-400 hover:text-blue-300 hover:underline"
                       >
                         {pitcher.player_name}
                         <span aria-hidden="true" className="ml-2 text-xs">
-                          {isSelected ? "▲" : "▼"}
+                          ↗
                         </span>
-                      </button>
+                      </a>
                     </td>
                     <td className="px-4 py-4">{roleLabel(pitcher.role)}</td>
                     <td className="px-4 py-4">{pitcher.games}</td>
@@ -198,14 +193,6 @@ function PitcherPage({
                     <td className="px-4 py-4">{pitcher.ip}</td>
                   </tr>
 
-                  {isSelected && (
-                    <tr>
-                      <td colSpan={7} className="p-0">
-                        <PitcherDetail pitcher={pitcher} />
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
               )
             })}
 
