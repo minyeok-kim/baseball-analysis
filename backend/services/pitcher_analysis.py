@@ -14,7 +14,8 @@ FIELDS = ["n", "strike", "ab", "hit", "hr", "k", "bb", "hbp"]
 def season_data(year):
     cols = """game_pk game_date home_team away_team pitcher inning_topbot inning
         at_bat_number pitch_number home_score away_score balls strikes stand type
-        events on_1b on_2b on_3b""".split()
+        events on_1b on_2b on_3b plate_x plate_z sz_top sz_bot
+        _naver_pitch_name release_speed_kmh""".split()
     d = pd.read_csv(DATA / f"processed/kbo_pbp_{year}_teams.csv", usecols=cols)
     d.sort_values(["game_pk", "at_bat_number", "pitch_number"], inplace=True)
     home = d.inning_topbot.eq("top")
@@ -46,7 +47,12 @@ def season_data(year):
             outs[key] = outs.get(key, 0) + row["아웃보정량"]
     league = d.groupby("pitcher")[["strike", "n"]].sum()
     rates = league.strike / league.n.replace(0, float("nan"))
-    keep = FIELDS + "game_pk team inning lead starter risp runner stand balls strikes event next_count".split()
+    keep = FIELDS + """
+        game_pk team inning lead starter risp runner
+        stand balls strikes event next_count
+        plate_x plate_z sz_top sz_bot
+        _naver_pitch_name release_speed_kmh
+    """.split()
     extra = {}
     for game, pid in teams.keys() - set(zip(d.game_pk, d.pitcher)):
         extra.setdefault((pid, teams[game, pid]), []).append(game)
@@ -104,3 +110,56 @@ def analyze(year, pid, team):
     return dict(log=log, splits=splits, situations=situations, counts=counts,
                 league_rate=float(league.strike.sum() / league.n.sum()),
                 rank=1 + int((peers > rate).sum()) if n else None, population=len(peers) + 1)
+
+# 투수별 투구 위치 조회
+def get_pitch_locations(year, pid, team):
+
+    data = season_data(year)[0]
+
+    # 해당 투수 및 구단 데이터 추출
+    df = data.loc[data.index == pid]
+
+    df = df[
+        (df["team"] == team) &
+        (df["n"])
+    ].copy()
+
+    total = len(df)
+
+    # 좌표 결측치 제거
+    df = df.dropna(
+        subset=["plate_x", "plate_z", "sz_top", "sz_bot"]
+    )
+
+    # 스트라이크존 높이 오류 제거
+    df = df[df["sz_top"] > df["sz_bot"]].copy()
+
+    # 타자별 스트라이크존 높이 표준화
+    df["z"] = (
+        (df["plate_z"] - df["sz_bot"])
+        / (df["sz_top"] - df["sz_bot"])
+    )
+
+    # 구종 및 타석 방향 결측치 처리
+    df["pitch_name"] = df["_naver_pitch_name"].fillna("미분류")
+
+    df["stand"] = df["stand"].where(
+        df["stand"].isin(["L", "R"]),
+        "U"
+    )
+
+    # 구속 결측치 처리
+    df["speed"] = df["release_speed_kmh"].replace(0, None)
+
+    result = df[
+        ["plate_x", "z", "pitch_name", "stand", "speed"]
+    ].rename(columns={"plate_x": "x"})
+
+    # JSON 변환을 위한 결측치 처리
+    result = result.astype(object).where(result.notna(), None)
+
+    return {
+        "total": total,
+        "valid": len(result),
+        "locations": result.to_dict("records")
+    }

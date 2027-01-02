@@ -1,6 +1,9 @@
 # 1. 라이브러리 불러오기
 from fastapi import APIRouter, HTTPException, Query
-from backend.services.pitcher_analysis import analyze
+from backend.services.pitcher_analysis import (
+    analyze,
+    get_pitch_locations
+)
 from backend.services.pitcher_profile import official_profile
 
 from backend.schemas.pitcher import (
@@ -102,4 +105,33 @@ def read_pitcher_pitches(
         player_id=player_id,
         season=season,
         team_id=team_id
+    )
+
+# 투수별 투구 위치 조회 API
+@router.get(
+    "/{player_id}/locations",
+    summary="투수별 투구 위치 조회"
+)
+def read_pitch_locations(
+    player_id: int,
+    season: int = Query(ge=2023, le=2026),
+    team_id: str = Query()
+):
+
+    rows = get_pitchers(
+        season=season,
+        team_id=team_id,
+        player_id=player_id
+    )
+
+    if not rows:
+        raise HTTPException(
+            status_code=404,
+            detail="해당 투수의 기록이 없습니다."
+        )
+
+    return get_pitch_locations(
+        season,
+        player_id,
+        rows[0]["team_name"]
     )
